@@ -1,0 +1,6 @@
+target/
+.scannerwork/
+.sonar/
+.env*
+.local-*
+*.log

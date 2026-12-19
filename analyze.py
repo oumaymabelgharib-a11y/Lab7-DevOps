@@ -1,0 +1,82 @@
+"""Initialize a fresh loopback-only lab server and run SonarScanner for Maven."""
+import base64
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import time
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from urllib.error import URLError
+
+HOST = "http://127.0.0.1:9000"
+KEY = "mon-app-qualite"
+CI = os.getenv("GITHUB_ACTIONS") == "true"
+state = Path(".local-sonar.json")
+
+
+def request(path, data=None, password=None, token=None):
+    req = Request(HOST + "/api/" + path,
+                  data=urlencode(data).encode() if data is not None else None)
+    if password:
+        auth = base64.b64encode(("admin:" + password).encode()).decode()
+        req.add_header("Authorization", "Basic " + auth)
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    with urlopen(req, timeout=15) as response:
+        return json.loads(response.read() or b"{}")
+
+
+def initialize():
+    password = secrets.token_urlsafe(24) + "Az9!"
+    request("users/change_password", dict(login="admin", previousPassword="admin",
+                                          password=password), password="admin")
+    if not CI:
+        state.write_text(json.dumps(dict(password=password)))
+    request("projects/create", dict(project=KEY, name="Mon Application Qualit\u00e9",
+                                    mainBranch="main"), password=password)
+    token = request("user_tokens/generate", dict(name="lab7-analysis",
+                    type="PROJECT_ANALYSIS_TOKEN", projectKey=KEY), password=password)["token"]
+    if CI:
+        print("::add-mask::" + token, flush=True)
+    else:
+        state.write_text(json.dumps(dict(password=password, token=token)))
+    return dict(password=password, token=token)
+
+
+for attempt in range(120):
+    try:
+        if request("system/status")["status"] == "UP":
+            break
+    except (URLError, TimeoutError, ConnectionError):
+        pass
+    time.sleep(3)
+else:
+    raise SystemExit("SonarQube unavailable")
+
+auth = initialize() if CI or not state.exists() else json.loads(state.read_text())
+mvn = "mvn.cmd" if os.name == "nt" else "mvn"
+subprocess.run([mvn, "-B", "-ntp", "org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar"],
+               env=dict(os.environ, SONAR_HOST_URL=HOST, SONAR_TOKEN=auth["token"]), check=True)
+properties = dict(line.split("=", 1) for line in Path("target/sonar/report-task.txt").read_text().splitlines())
+for attempt in range(120):
+    task = request("ce/task?id=" + properties["ceTaskId"], password=auth["password"])["task"]
+    if task["status"] not in ("PENDING", "IN_PROGRESS"):
+        break
+    time.sleep(2)
+if task["status"] != "SUCCESS":
+    raise SystemExit("Analysis " + task["status"])
+def read(path):
+    return request(path, password=auth["password"])
+
+gate = read("qualitygates/project_status?projectKey=" + KEY)["projectStatus"]
+metrics = read("measures/component?component=" + KEY + "&metricKeys=coverage,bugs,vulnerabilities,code_smells,security_hotspots,duplicated_lines_density")
+issues = read("issues/search?resolved=false&componentKeys=" + KEY)["issues"]
+report = dict(gate=gate["status"], measures={v["metric"]: v.get("value") for v in metrics["component"]["measures"]},
+              issues=[dict(rule=i["rule"], message=i["message"]) for i in issues])
+output = json.dumps(report, indent=2)
+Path("target/quality.json").write_text(output)
+print(output)
+if gate["status"] == "ERROR":
+    raise SystemExit("Quality Gate failed")
