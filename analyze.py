@@ -80,3 +80,6 @@ Path("target/quality.json").write_text(output)
 print(output)
 if gate["status"] == "ERROR":
     raise SystemExit("Quality Gate failed")
+if CI:
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        summary.write("## SonarQube\n\n```json\n" + output + "\n```\n")
