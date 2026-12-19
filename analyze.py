@@ -78,6 +78,8 @@ report = dict(gate=gate["status"], measures={v["metric"]: v.get("value") for v i
 output = json.dumps(report, indent=2)
 Path("target/quality.json").write_text(output)
 print(output)
+if CI:
+    print("::notice title=SonarQube::" + json.dumps(report["measures"]))
 if gate["status"] == "ERROR":
     raise SystemExit("Quality Gate failed")
 if CI:

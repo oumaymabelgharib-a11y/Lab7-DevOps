@@ -6,6 +6,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 jobs:
   sonarqube:
     runs-on: ubuntu-latest
@@ -41,3 +42,21 @@ jobs:
       - name: Stop temporary server
         if: always()
         run: docker compose down -v
+
+  compare:
+    if: github.event_name == 'push' && github.repository == 'oumaymabelgharib-a11y/Lab7-DevOps'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare archived lab analyses when available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for run in 50522581027 50522671778; do
+            if gh run download "$run" -R "$GITHUB_REPOSITORY" -n quality-report -D "$run"; then
+              jq -c '{gate, measures, rules: [.issues[].rule] | unique}' "$run/quality.json" > result.json
+              echo "::notice title=Run $run::$(cat result.json)"
+              cat "$run/quality.json" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "Historical report unavailable for $run"
+            fi
+          done
