@@ -37,7 +37,7 @@ def lab_profile(password):
     try:
         profile = request("qualityprofiles/copy", {"fromKey": default["key"], "toName": name},
                           password=password)
-        for key in ["java:S1481", "java:S106", "java:S3518", "java:S2068", "java:S1144"]:
+        for key in ["java:S1481", "java:S106", "java:S6437", "java:S2068", "java:S1144"]:
             try:
                 request("qualityprofiles/activate_rule", {"key": profile["key"], "rule": key},
                         password=password)
@@ -96,7 +96,7 @@ def read(path):
 
 gate = read("qualitygates/project_status?projectKey=" + KEY)["projectStatus"]
 metrics = read("measures/component?component=" + KEY + "&metricKeys=coverage,bugs,vulnerabilities,code_smells,security_hotspots,duplicated_lines_density")
-issues = read("issues/search?resolved=false&componentKeys=" + KEY)["issues"]
+issues = read("issues/search?ps=500&resolved=false&componentKeys=" + KEY)["issues"]
 report = dict(gate=gate["status"], measures={v["metric"]: v.get("value") for v in metrics["component"]["measures"]},
               issues=[dict(rule=i["rule"], message=i["message"]) for i in issues])
 output = json.dumps(report, indent=2)
@@ -104,8 +104,18 @@ Path("target/quality.json").write_text(output)
 print(output)
 if CI:
     print("::notice title=SonarQube::" + json.dumps([report["gate"], report["measures"], sorted({i["rule"] for i in report["issues"]})]))
-if gate["status"] == "ERROR" and "--snapshot" not in sys.argv:
-    raise SystemExit("Quality Gate failed")
+
 if CI:
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write("## SonarQube\n\n```json\n" + output + "\n```\n")
+
+if "--snapshot" not in sys.argv:
+    if gate["status"] != "OK":
+        raise SystemExit("Quality Gate failed")
+    if float(report["measures"]["coverage"]) <= 80:
+        raise SystemExit("Lab requirement: coverage must exceed 80%")
+    if float(report["measures"]["duplicated_lines_density"]) >= 3:
+        raise SystemExit("Lab requirement: duplication must stay below 3%")
+    if any(i.get("type") in ("BUG", "VULNERABILITY") and
+           i.get("severity") in ("BLOCKER", "CRITICAL") for i in issues):
+        raise SystemExit("Critical or blocker issue")
