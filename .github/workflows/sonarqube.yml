@@ -35,9 +35,8 @@ jobs:
           for rev in 06a5719 e01c0ec; do
             git restore --source="$rev" --worktree -- src
             mvn -B -ntp clean verify
-            python3 analyze.py --snapshot | tee "$RUNNER_TEMP/$rev.log"
+            python3 analyze.py --snapshot
             cp target/quality.json "reports/$rev.json"
-            grep -E 'JavaSensor|Java source files|Quality profile for java|Java Main Files|source files to be analyzed' "$RUNNER_TEMP/$rev.log" | head -10 | sed 's/^/::notice title=Scanner::/' || true
           done
           git restore --worktree -- src
       - name: Compile, test and measure coverage

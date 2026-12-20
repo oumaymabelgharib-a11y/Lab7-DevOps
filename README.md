@@ -40,3 +40,11 @@ Le [workflow](.github/workflows/sonarqube.yml) analyse les push sur `main` et `d
 Sur un push, le workflow rejoue les deux versions historiques sur le même serveur avant de restaurer et d’analyser le code courant. Seul le Quality Gate de la version courante est bloquant. Sur une Pull Request, seule la version proposée est analysée.
 
 Dans **Actions → SonarQube Analysis**, ouvrir une exécution pour lire son résumé et télécharger `quality-report`. Il regroupe les mesures JSON, les rapports de tests et le rapport HTML JaCoCo. Les volumes du serveur temporaire sont supprimés en fin de job.
+
+## Comparaison avec un profil Java dédié
+
+La [comparaison avec le profil par défaut](https://github.com/oumaymabelgharib-a11y/Lab7-DevOps/actions/runs/50673319323) a confirmé que le profil Java actif était `Sonar way core`. Pour rendre les défauts de maintenance visibles, le script crée une copie nommée `Lab7 Java` et l’associe uniquement au projet du lab. Le profil détermine les règles exécutées. Le Quality Gate décide si les mesures satisfont les conditions de validation.
+
+Lors de [l’analyse avec ce profil](https://github.com/oumaymabelgharib-a11y/Lab7-DevOps/actions/runs/50673651894), la version initiale a produit trois problèmes de maintenabilité liés aux sorties console (`java:S106`) et à une variable inutilisée (`java:S1481`). La version corrigée a obtenu un statut OK avec 100 % de couverture et aucun problème signalé.
+
+L’instance a refusé l’activation de `java:S3518` avec une réponse HTTP 404. La vérification du diviseur repose donc aussi sur le test `rejectsZeroBeforeComputing`. Les mesures ne permettent pas de conclure que SonarQube reconnaît systématiquement les mots de passe fictifs ou les divisions par zéro. Consulter les rapports par version pour distinguer les défauts introduits de ceux effectivement détectés.

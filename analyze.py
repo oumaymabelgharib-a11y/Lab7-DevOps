@@ -41,9 +41,9 @@ def lab_profile(password):
             try:
                 request("qualityprofiles/activate_rule", {"key": profile["key"], "rule": key},
                         password=password)
-                print("::notice title=Lab rule::" + key)
+                print("Activated: " + key)
             except URLError as error:
-                print("::notice title=Unavailable rule::" + key + " " + str(error))
+                print("Unavailable: " + key + " " + str(error))
         request("qualityprofiles/add_project", dict(language="java", project=KEY,
                 qualityProfile=name), password=password)
     except URLError as error:
