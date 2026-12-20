@@ -24,6 +24,13 @@ jobs:
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar-${{ hashFiles('pom.xml') }}
+      - name: Verify project secret on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: test -n "$SONAR_TOKEN"
+      - name: Check lab regressions
+        run: python3 verify_lab.py
       - name: Start isolated SonarQube
         run: docker compose up -d --quiet-pull
       - name: Replay lab snapshots on the same server

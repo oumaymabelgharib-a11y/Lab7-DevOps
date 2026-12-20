@@ -1,4 +1,4 @@
-﻿# Lab 7 — Qualité d’une application Java avec SonarQube
+# Lab 7 — Qualité d’une application Java avec SonarQube
 
 [![SonarQube Analysis](https://github.com/oumaymabelgharib-a11y/Lab7-DevOps/actions/workflows/sonarqube.yml/badge.svg)](https://github.com/oumaymabelgharib-a11y/Lab7-DevOps/actions/workflows/sonarqube.yml)
 
@@ -48,3 +48,10 @@ La [comparaison avec le profil par défaut](https://github.com/oumaymabelgharib-
 Lors de [l’analyse avec ce profil](https://github.com/oumaymabelgharib-a11y/Lab7-DevOps/actions/runs/50673651894), la version initiale a produit trois problèmes de maintenabilité liés aux sorties console (`java:S106`) et à une variable inutilisée (`java:S1481`). La version corrigée a obtenu un statut OK avec 100 % de couverture et aucun problème signalé.
 
 L’instance a refusé l’activation de `java:S3518` avec une réponse HTTP 404. La vérification du diviseur repose donc aussi sur le test `rejectsZeroBeforeComputing`. Les mesures ne permettent pas de conclure que SonarQube reconnaît systématiquement les mots de passe fictifs ou les divisions par zéro. Consulter les rapports par version pour distinguer les défauts introduits de ceux effectivement détectés.
+
+## Vérifications complémentaires
+
+- `python verify_lab.py` extrait le fichier Java du commit pédagogique dans un dossier temporaire. Il reproduit l’exception arithmétique et vérifie que la chaîne fictive présente dans cet exemple a disparu du code actuel. Ce contrôle ciblé complète les règles Java de SonarQube.
+- `mvn clean verify` teste notamment le refus explicite du diviseur nul avant le calcul. Le rapport HTML se trouve dans `target/site/jacoco/index.html`.
+- Le contrôle GitHub obligatoire `sonarqube` applique le Quality Gate et les seuils du lab à la version courante. La couverture doit dépasser 80 %, la duplication rester sous 3 % et aucun bug ni aucune vulnérabilité de sévérité critique ou bloquante ne doit subsister. Les deux versions historiques servent à la comparaison.
+- La branche `main` exige une branche à jour et un contrôle réussi, y compris pour les administrateurs. Pour proposer une modification, créer une branche puis ouvrir une Pull Request.
