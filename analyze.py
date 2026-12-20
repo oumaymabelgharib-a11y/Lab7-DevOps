@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import time
+import sys
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import URLError
@@ -13,7 +14,7 @@ from urllib.error import URLError
 HOST = "http://127.0.0.1:9000"
 KEY = "mon-app-qualite"
 CI = os.getenv("GITHUB_ACTIONS") == "true"
-state = Path(".local-sonar.json")
+state = Path(os.environ["RUNNER_TEMP"] if CI else ".") / ".local-sonar.json"
 
 
 def request(path, data=None, password=None, token=None):
@@ -40,8 +41,7 @@ def initialize():
                     type="PROJECT_ANALYSIS_TOKEN", projectKey=KEY), password=password)["token"]
     if CI:
         print("::add-mask::" + token, flush=True)
-    else:
-        state.write_text(json.dumps(dict(password=password, token=token)))
+    state.write_text(json.dumps(dict(password=password, token=token)))
     return dict(password=password, token=token)
 
 
@@ -55,7 +55,9 @@ for attempt in range(120):
 else:
     raise SystemExit("SonarQube unavailable")
 
-auth = initialize() if CI or not state.exists() else json.loads(state.read_text())
+auth = initialize() if not state.exists() else json.loads(state.read_text())
+if CI:
+    print("::add-mask::" + auth["token"], flush=True)
 mvn = "mvn.cmd" if os.name == "nt" else "mvn"
 subprocess.run([mvn, "-B", "-ntp", "org.sonarsource.scanner.maven:sonar-maven-plugin:5.2.0.4988:sonar"],
                env=dict(os.environ, SONAR_HOST_URL=HOST, SONAR_TOKEN=auth["token"]), check=True)
@@ -79,8 +81,8 @@ output = json.dumps(report, indent=2)
 Path("target/quality.json").write_text(output)
 print(output)
 if CI:
-    print("::notice title=SonarQube::" + json.dumps(report["measures"]))
-if gate["status"] == "ERROR":
+    print("::notice title=SonarQube::" + json.dumps([report["gate"], report["measures"], sorted({i["rule"] for i in report["issues"]})]))
+if gate["status"] == "ERROR" and "--snapshot" not in sys.argv:
     raise SystemExit("Quality Gate failed")
 if CI:
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:

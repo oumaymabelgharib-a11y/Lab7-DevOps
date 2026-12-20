@@ -6,7 +6,7 @@ on:
     branches: [main]
 permissions:
   contents: read
-  actions: read
+
 jobs:
   sonarqube:
     runs-on: ubuntu-latest
@@ -26,37 +26,34 @@ jobs:
           key: ${{ runner.os }}-sonar-${{ hashFiles('pom.xml') }}
       - name: Start isolated SonarQube
         run: docker compose up -d --quiet-pull
+      - name: Replay lab snapshots on the same server
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p reports
+          for rev in 06a5719 e01c0ec; do
+            git restore --source="$rev" --worktree -- src
+            mvn -B -ntp clean verify
+            python3 analyze.py --snapshot | tee "$RUNNER_TEMP/$rev.log"
+            cp target/quality.json "reports/$rev.json"
+            grep -E 'JavaSensor|Java source files|Quality profile for java|Java Main Files|source files to be analyzed' "$RUNNER_TEMP/$rev.log" | head -10 | sed 's/^/::notice title=Scanner::/' || true
+          done
+          git restore --worktree -- src
       - name: Compile, test and measure coverage
         run: mvn -B -ntp clean verify
       - name: Scan and check Quality Gate
         run: python3 analyze.py
       - name: Publish analysis
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: quality-report
           path: |
+            reports/*.json
             target/quality.json
             target/site/jacoco/
             target/surefire-reports/
       - name: Stop temporary server
         if: always()
         run: docker compose down -v
-
-  compare:
-    if: github.event_name == 'push' && github.repository == 'oumaymabelgharib-a11y/Lab7-DevOps'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Compare archived lab analyses when available
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for run in 50522581027 50522671778; do
-            if gh run download "$run" -R "$GITHUB_REPOSITORY" -n quality-report -D "$run"; then
-              jq -c '{gate, measures, rules: [.issues[].rule] | unique}' "$run/quality.json" > result.json
-              echo "::notice title=Run $run::$(cat result.json)"
-              cat "$run/quality.json" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "Historical report unavailable for $run"
-            fi
-          done
