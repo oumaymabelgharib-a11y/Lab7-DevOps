@@ -29,6 +29,27 @@ def request(path, data=None, password=None, token=None):
         return json.loads(response.read() or b"{}")
 
 
+def lab_profile(password):
+    """Add the exercise rules to a project-specific copy of the Java profile."""
+    profiles = request("qualityprofiles/search?language=java", password=password)["profiles"]
+    default = next(profile for profile in profiles if profile["isDefault"])
+    name = "Lab7 Java"
+    try:
+        profile = request("qualityprofiles/copy", {"fromKey": default["key"], "toName": name},
+                          password=password)
+        for key in ["java:S1481", "java:S106", "java:S3518", "java:S2068", "java:S1144"]:
+            try:
+                request("qualityprofiles/activate_rule", {"key": profile["key"], "rule": key},
+                        password=password)
+                print("::notice title=Lab rule::" + key)
+            except URLError as error:
+                print("::notice title=Unavailable rule::" + key + " " + str(error))
+        request("qualityprofiles/add_project", dict(language="java", project=KEY,
+                qualityProfile=name), password=password)
+    except URLError as error:
+        print("::warning::Using the default profile. " + str(error))
+
+
 def initialize():
     password = secrets.token_urlsafe(24) + "Az9!"
     request("users/change_password", dict(login="admin", previousPassword="admin",
@@ -37,6 +58,7 @@ def initialize():
         state.write_text(json.dumps(dict(password=password)))
     request("projects/create", dict(project=KEY, name="Mon Application Qualit\u00e9",
                                     mainBranch="main"), password=password)
+    lab_profile(password)
     token = request("user_tokens/generate", dict(name="lab7-analysis",
                     type="PROJECT_ANALYSIS_TOKEN", projectKey=KEY), password=password)["token"]
     if CI:
